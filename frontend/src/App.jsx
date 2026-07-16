@@ -1,4 +1,7 @@
-import { useState, useRef, useCallback } from "react";
+import { useState, useRef, useCallback, useMemo } from "react";
+import FullCalendar from "@fullcalendar/react";
+import dayGridPlugin from "@fullcalendar/daygrid";
+import interactionPlugin from "@fullcalendar/interaction";
 
 const MAX_FILE_SIZE = 50 * 1024 * 1024; // 50 MB
 const ACCEPTED_TYPES = [".pdf", ".docx"];
@@ -580,35 +583,82 @@ function Sandbox({ events, onEventChange, onEventDelete, onConfirm }) {
   );
 }
 
-function CalendarPlaceholder({ hasEvents }) {
-  return (
-    <div className="flex h-full flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-slate-50/50 px-6 py-20 text-center">
-      <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-white text-emerald-500 shadow-sm">
-        <svg
-          xmlns="http://www.w3.org/2000/svg"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.6"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          className="h-7 w-7"
-        >
-          <path d="m9 12 2 2 4-4" />
-          <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
-          <line x1="16" y1="2" x2="16" y2="6" />
-          <line x1="8" y1="2" x2="8" y2="6" />
-          <line x1="3" y1="10" x2="21" y2="10" />
-        </svg>
+const EVENT_TYPE_COLORS = {
+  Quiz: "#7c3aed",
+  Project: "#2563eb",
+  Exam: "#dc2626",
+  Homework: "#d97706",
+  Lab: "#059669",
+  Reading: "#4f46e5",
+  Other: "#475569",
+};
+
+function CalendarView({ events }) {
+  const calendarEvents = useMemo(
+    () =>
+      events.map((e) => ({
+        id: String(e.id),
+        title: e.title,
+        start: e.date,
+        backgroundColor: EVENT_TYPE_COLORS[e.type] || EVENT_TYPE_COLORS.Other,
+        borderColor: EVENT_TYPE_COLORS[e.type] || EVENT_TYPE_COLORS.Other,
+        textColor: "#ffffff",
+        extendedProps: { type: e.type },
+      })),
+    [events]
+  );
+
+  if (events.length === 0) {
+    return (
+      <div className="flex h-full flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-slate-50/50 px-6 py-20 text-center">
+        <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-white text-slate-400 shadow-sm">
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.6"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className="h-7 w-7"
+          >
+            <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
+            <line x1="16" y1="2" x2="16" y2="6" />
+            <line x1="8" y1="2" x2="8" y2="6" />
+            <line x1="3" y1="10" x2="21" y2="10" />
+          </svg>
+        </div>
+        <p className="mt-4 text-base font-semibold text-slate-700">
+          No calendar yet
+        </p>
+        <p className="mt-1 max-w-sm text-sm text-slate-500">
+          Upload a syllabus and parse it to see your schedule appear here.
+        </p>
       </div>
-      <p className="mt-4 text-base font-semibold text-slate-700">
-        {hasEvents ? "Events confirmed!" : "No calendar yet"}
-      </p>
-      <p className="mt-1 max-w-sm text-sm text-slate-500">
-        {hasEvents
-          ? "Your events have been added to the calendar. Export to .ics coming soon!"
-          : "Upload a syllabus and parse it to see your schedule appear here."}
-      </p>
+    );
+  }
+
+  return (
+    <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+      <FullCalendar
+        plugins={[dayGridPlugin, interactionPlugin]}
+        initialView="dayGridMonth"
+        headerToolbar={{
+          left: "prev,next today",
+          center: "title",
+          right: "",
+        }}
+        events={calendarEvents}
+        height="auto"
+        firstDay={0}
+        dayMaxEvents={3}
+        eventDisplay="block"
+        eventTimeFormat={{
+          hour: "numeric",
+          minute: "2-digit",
+          meridiem: "short",
+        }}
+      />
     </div>
   );
 }
@@ -831,7 +881,7 @@ export default function App() {
 
             {activeView === "calendar" && (
               <div className="mx-auto max-w-5xl">
-                <CalendarPlaceholder hasEvents={calendarConfirmed} />
+                <CalendarView events={calendarConfirmed ? events : []} />
               </div>
             )}
           </div>
