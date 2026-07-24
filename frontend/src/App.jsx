@@ -3,16 +3,55 @@ import FullCalendar from "@fullcalendar/react";
 import dayGridPlugin from "@fullcalendar/daygrid";
 import interactionPlugin from "@fullcalendar/interaction";
 
-const MAX_FILE_SIZE = 50 * 1024 * 1024; // 50 MB
+const MAX_FILE_SIZE = 50 * 1024 * 1024;
 const ACCEPTED_TYPES = [".pdf", ".docx"];
-
-const MOCK_EVENTS = [
-  { id: 1, title: "Syllabus Quiz", date: "2026-07-20", type: "Quiz" },
-  { id: 2, title: "Project Phase 1 Submission", date: "2026-08-05", type: "Project" },
-  { id: 3, title: "Midterm Exam", date: "2026-08-18", type: "Exam" },
+const EVENT_TYPES = [
+  "Quiz",
+  "Project",
+  "Exam",
+  "Homework",
+  "Lab",
+  "Reading",
+  "Other",
 ];
 
-const EVENT_TYPES = ["Quiz", "Project", "Exam", "Homework", "Lab", "Reading", "Other"];
+function generateICS(events) {
+  const formatDate = (d) => {
+    if (!d) return "";
+    return d.split("T")[0].replace(/-/g, "");
+  };
+
+  const lines = [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//SyllabusSync//Syllabus Parser//EN",
+    "CALSCALE:GREGORIAN",
+  ];
+
+  events.forEach((e) => {
+    lines.push("BEGIN:VEVENT");
+    lines.push(`UID:${e.id}@syllabussync`);
+    lines.push(`DTSTART;VALUE=DATE:${formatDate(e.date)}`);
+    lines.push(`SUMMARY:${e.title}`);
+    lines.push(`CATEGORIES:${e.type || "Other"}`);
+    lines.push("END:VEVENT");
+  });
+
+  lines.push("END:VCALENDAR");
+  return lines.join("\r\n");
+}
+
+function downloadICS(events) {
+  const blob = new Blob([generateICS(events)], { type: "text/calendar" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "syllabussync-calendar.ics";
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
 
 function formatBytes(bytes) {
   if (bytes === 0) return "0 B";
@@ -88,7 +127,6 @@ function Sidebar({ active, onNavigate }) {
 
   return (
     <aside className="flex h-full w-full flex-col bg-slate-900 text-slate-100">
-      {/* Brand */}
       <div className="flex items-center gap-3 px-6 py-6">
         <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-brand-400 to-brand-600 shadow-lg shadow-brand-600/30">
           <svg
@@ -119,8 +157,6 @@ function Sidebar({ active, onNavigate }) {
           </span>
         </div>
       </div>
-
-      {/* Navigation */}
       <nav className="mt-2 flex-1 px-3">
         <p className="px-3 pb-2 text-xs font-semibold uppercase tracking-wider text-slate-500">
           Menu
@@ -155,8 +191,6 @@ function Sidebar({ active, onNavigate }) {
           })}
         </ul>
       </nav>
-
-      {/* Footer */}
       <div className="border-t border-slate-800 px-6 py-4">
         <div className="flex items-center gap-3">
           <div className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-700 text-xs font-semibold text-slate-200">
@@ -199,7 +233,6 @@ function Dropzone({ file, onFileSelected, onClear, onParse, parsing }) {
   const handleChange = (e) => {
     const selected = e.target.files?.[0];
     if (selected) onFileSelected(selected);
-    // reset so selecting the same file again still fires change
     e.target.value = "";
   };
 
@@ -349,9 +382,7 @@ function Dropzone({ file, onFileSelected, onClear, onParse, parsing }) {
         {isDragging ? "Drop your syllabus here" : "Drag & drop your syllabus"}
       </p>
       <p className="mt-1 text-sm text-slate-500">
-        or{" "}
-        <span className="font-semibold text-brand-600">browse files</span> from
-        your computer
+        or <span className="font-semibold text-brand-600">browse files</span> from your computer
       </p>
       <p className="mt-4 text-xs font-medium text-slate-400">
         Supports PDF and DOCX · Max 50 MB
@@ -385,9 +416,7 @@ function ParsingLoader() {
           />
         </svg>
       </div>
-      <p className="mt-6 text-lg font-semibold text-slate-800">
-        Extracting dates…
-      </p>
+      <p className="mt-6 text-lg font-semibold text-slate-800">Extracting dates…</p>
       <p className="mt-1 text-sm text-slate-500">
         Our parser is reading your syllabus and identifying important events.
       </p>
@@ -405,12 +434,13 @@ function TypeBadge({ type }) {
     Reading: "bg-indigo-50 text-indigo-700 border-indigo-200",
     Other: "bg-slate-50 text-slate-700 border-slate-200",
   };
-  const colors = colorMap[type] || colorMap.Other;
   return (
     <span
-      className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${colors}`}
+      className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
+        colorMap[type] || colorMap.Other
+      }`}
     >
-      {type}
+      {type || "Other"}
     </span>
   );
 }
@@ -418,7 +448,6 @@ function TypeBadge({ type }) {
 function Sandbox({ events, onEventChange, onEventDelete, onConfirm }) {
   return (
     <div className="space-y-6">
-      {/* Info banner */}
       <div className="flex items-start gap-3 rounded-xl border border-brand-200 bg-brand-50 px-4 py-3">
         <svg
           xmlns="http://www.w3.org/2000/svg"
@@ -434,18 +463,14 @@ function Sandbox({ events, onEventChange, onEventDelete, onConfirm }) {
           <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
         </svg>
         <div>
-          <p className="text-sm font-semibold text-brand-800">
-            Review extracted events
-          </p>
+          <p className="text-sm font-semibold text-brand-800">Review extracted events</p>
           <p className="mt-0.5 text-sm text-brand-600">
-            We found {events.length} event{events.length !== 1 ? "s" : ""} in
-            your syllabus. Edit any field to fix mistakes, or delete events that
-            aren't relevant.
+            We found {events.length} event{events.length !== 1 ? "s" : ""} in your
+            syllabus. Edit any field to fix mistakes, or delete events that aren't
+            relevant.
           </p>
         </div>
       </div>
-
-      {/* Events table */}
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         <div className="overflow-x-auto">
           <table className="w-full">
@@ -470,87 +495,93 @@ function Sandbox({ events, onEventChange, onEventDelete, onConfirm }) {
                 <tr>
                   <td colSpan={4} className="px-4 py-12 text-center">
                     <p className="text-sm font-medium text-slate-500">
-                      No events remaining. You can go back and re-parse, or
-                      confirm an empty calendar.
+                      No events remaining. You can go back and re-parse, or confirm an
+                      empty calendar.
                     </p>
                   </td>
                 </tr>
               ) : (
-                events.map((event) => (
-                  <tr key={event.id} className="transition-colors hover:bg-slate-50/60">
-                    <td className="px-4 py-3">
-                      <input
-                        type="text"
-                        value={event.title}
-                        onChange={(e) =>
-                          onEventChange(event.id, "title", e.target.value)
-                        }
-                        className="w-full rounded-lg border border-transparent bg-transparent px-2 py-1.5 text-sm font-medium text-slate-800 transition-colors hover:border-slate-200 focus:border-brand-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-100"
-                      />
-                    </td>
-                    <td className="px-4 py-3">
-                      <input
-                        type="date"
-                        value={event.date}
-                        onChange={(e) =>
-                          onEventChange(event.id, "date", e.target.value)
-                        }
-                        className="w-full rounded-lg border border-transparent bg-transparent px-2 py-1.5 text-sm text-slate-600 transition-colors hover:border-slate-200 focus:border-brand-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-100"
-                      />
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="flex items-center gap-2">
-                        <select
-                          value={event.type}
+                events.map((event) => {
+                  const currentType = EVENT_TYPES.includes(event.type)
+                    ? event.type
+                    : "Other";
+                  return (
+                    <tr
+                      key={event.id}
+                      className="transition-colors hover:bg-slate-50/60"
+                    >
+                      <td className="px-4 py-3">
+                        <input
+                          type="text"
+                          value={event.title || ""}
                           onChange={(e) =>
-                            onEventChange(event.id, "type", e.target.value)
+                            onEventChange(event.id, "title", e.target.value)
                           }
-                          className="rounded-lg border border-transparent bg-transparent px-2 py-1.5 text-sm text-slate-600 transition-colors hover:border-slate-200 focus:border-brand-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-100"
+                          className="w-full rounded-lg border border-transparent bg-transparent px-2 py-1.5 text-sm font-medium text-slate-800 transition-colors hover:border-slate-200 focus:border-brand-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-100"
+                        />
+                      </td>
+                      <td className="px-4 py-3">
+                        <input
+                          type="date"
+                          value={event.date || ""}
+                          onChange={(e) =>
+                            onEventChange(event.id, "date", e.target.value)
+                          }
+                          className="w-full rounded-lg border border-transparent bg-transparent px-2 py-1.5 text-sm text-slate-600 transition-colors hover:border-slate-200 focus:border-brand-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-100"
+                        />
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex items-center gap-2">
+                          <select
+                            value={currentType}
+                            onChange={(e) =>
+                              onEventChange(event.id, "type", e.target.value)
+                            }
+                            className="rounded-lg border border-transparent bg-transparent px-2 py-1.5 text-sm text-slate-600 transition-colors hover:border-slate-200 focus:border-brand-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-100"
+                          >
+                            {EVENT_TYPES.map((t) => (
+                              <option key={t} value={t}>
+                                {t}
+                              </option>
+                            ))}
+                          </select>
+                          <span className="hidden sm:inline-flex">
+                            <TypeBadge type={currentType} />
+                          </span>
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <button
+                          type="button"
+                          onClick={() => onEventDelete(event.id)}
+                          title="Delete event"
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-red-50 hover:text-red-600"
                         >
-                          {EVENT_TYPES.map((t) => (
-                            <option key={t} value={t}>
-                              {t}
-                            </option>
-                          ))}
-                        </select>
-                        <span className="hidden sm:inline-flex">
-                          <TypeBadge type={event.type} />
-                        </span>
-                      </div>
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      <button
-                        type="button"
-                        onClick={() => onEventDelete(event.id)}
-                        title="Delete event"
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-red-50 hover:text-red-600"
-                      >
-                        <svg
-                          xmlns="http://www.w3.org/2000/svg"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="1.8"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          className="h-4 w-4"
-                        >
-                          <polyline points="3 6 5 6 21 6" />
-                          <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-                          <line x1="10" y1="11" x2="10" y2="17" />
-                          <line x1="14" y1="11" x2="14" y2="17" />
-                        </svg>
-                      </button>
-                    </td>
-                  </tr>
-                ))
+                          <svg
+                            xmlns="http://www.w3.org/2000/svg"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="1.8"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            className="h-4 w-4"
+                          >
+                            <polyline points="3 6 5 6 21 6" />
+                            <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                            <line x1="10" y1="11" x2="10" y2="17" />
+                            <line x1="14" y1="11" x2="14" y2="17" />
+                          </svg>
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
         </div>
       </div>
-
-      {/* Confirm button */}
       <div className="flex flex-col items-center gap-3 sm:flex-row sm:justify-end">
         <p className="text-sm text-slate-500">
           {events.length} event{events.length !== 1 ? "s" : ""} ready to add
@@ -593,7 +624,7 @@ const EVENT_TYPE_COLORS = {
   Other: "#475569",
 };
 
-function CalendarView({ events }) {
+function CalendarView({ events, onExport }) {
   const calendarEvents = useMemo(
     () =>
       events.map((e) => ({
@@ -628,9 +659,7 @@ function CalendarView({ events }) {
             <line x1="3" y1="10" x2="21" y2="10" />
           </svg>
         </div>
-        <p className="mt-4 text-base font-semibold text-slate-700">
-          No calendar yet
-        </p>
+        <p className="mt-4 text-base font-semibold text-slate-700">No calendar yet</p>
         <p className="mt-1 max-w-sm text-sm text-slate-500">
           Upload a syllabus and parse it to see your schedule appear here.
         </p>
@@ -639,26 +668,51 @@ function CalendarView({ events }) {
   }
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
-      <FullCalendar
-        plugins={[dayGridPlugin, interactionPlugin]}
-        initialView="dayGridMonth"
-        headerToolbar={{
-          left: "prev,next today",
-          center: "title",
-          right: "",
-        }}
-        events={calendarEvents}
-        height="auto"
-        firstDay={0}
-        dayMaxEvents={3}
-        eventDisplay="block"
-        eventTimeFormat={{
-          hour: "numeric",
-          minute: "2-digit",
-          meridiem: "short",
-        }}
-      />
+    <div className="space-y-4">
+      <div className="flex justify-end">
+        <button
+          type="button"
+          onClick={onExport}
+          className="inline-flex items-center justify-center gap-2 rounded-lg bg-brand-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-brand-700"
+        >
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className="h-4 w-4"
+          >
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="7 10 12 15 17 10" />
+            <line x1="12" y1="15" x2="12" y2="3" />
+          </svg>
+          Download .ics File
+        </button>
+      </div>
+      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+        <FullCalendar
+          plugins={[dayGridPlugin, interactionPlugin]}
+          initialView="dayGridMonth"
+          headerToolbar={{
+            left: "prev,next today",
+            center: "title",
+            right: "",
+          }}
+          events={calendarEvents}
+          height="auto"
+          firstDay={0}
+          dayMaxEvents={3}
+          eventDisplay="block"
+          eventTimeFormat={{
+            hour: "numeric",
+            minute: "2-digit",
+            meridiem: "short",
+          }}
+        />
+      </div>
     </div>
   );
 }
@@ -670,7 +724,8 @@ const VIEW_META = {
   },
   sandbox: {
     title: "Verification Sandbox",
-    subtitle: "Review and edit extracted events before adding them to your calendar.",
+    subtitle:
+      "Review and edit extracted events before adding them to your calendar.",
   },
   calendar: {
     title: "Calendar View",
@@ -702,15 +757,36 @@ export default function App() {
     setError(null);
   };
 
-  const handleParse = () => {
+  const handleParse = async () => {
     if (!file) return;
     setParsing(true);
-    // Simulate API call: 1.5s loading, then reveal sandbox with mock data
-    setTimeout(() => {
-      setParsing(false);
-      setEvents(MOCK_EVENTS.map((e) => ({ ...e })));
+    setError(null);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+
+      // Uses VITE_API_BASE_URL if set in .env, otherwise defaults to relative path /api/v1/parse
+      const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || "";
+      const response = await fetch(`${apiBaseUrl}/api/v1/parse`, {
+        method: "POST",
+        body: formData,
+      });
+
+      if (!response.ok) {
+        throw new Error("Server responded with status " + response.status);
+      }
+      const data = await response.json();
+      setEvents(data.events);
       setActiveView("sandbox");
-    }, 1500);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? "Failed to parse syllabus: " + err.message
+          : "Failed to parse syllabus. Please try again."
+      );
+    } finally {
+      setParsing(false);
+    }
   };
 
   const handleEventChange = (id, field, value) => {
@@ -728,6 +804,10 @@ export default function App() {
     setActiveView("calendar");
   };
 
+  const handleExport = () => {
+    downloadICS(events);
+  };
+
   const handleNavigate = (view) => {
     if (view === "upload") {
       setCalendarConfirmed(false);
@@ -740,12 +820,12 @@ export default function App() {
   return (
     <div className="flex h-screen w-full bg-slate-100 text-slate-900">
       <div className="flex w-full flex-col md:flex-row">
-        {/* Sidebar */}
         <div className="md:w-64 md:shrink-0">
-          <Sidebar active={activeView === "sandbox" ? "upload" : activeView} onNavigate={handleNavigate} />
+          <Sidebar
+            active={activeView === "sandbox" ? "upload" : activeView}
+            onNavigate={handleNavigate}
+          />
         </div>
-
-        {/* Main panel */}
         <main className="flex flex-1 flex-col overflow-y-auto">
           <header className="sticky top-0 z-10 border-b border-slate-200 bg-white/80 px-6 py-4 backdrop-blur md:px-10">
             <div className="flex items-center justify-between">
@@ -760,7 +840,6 @@ export default function App() {
               </span>
             </div>
           </header>
-
           <div className="flex-1 px-6 py-8 md:px-10">
             {activeView === "upload" && (
               <div className="mx-auto max-w-3xl space-y-6">
@@ -775,7 +854,6 @@ export default function App() {
                       onParse={handleParse}
                       parsing={parsing}
                     />
-
                     {error && (
                       <div className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3">
                         <svg
@@ -789,58 +867,18 @@ export default function App() {
                           className="mt-0.5 h-5 w-5 shrink-0 text-red-500"
                         >
                           <circle cx="12" cy="12" r="10" />
-                          <line x1="12" y1="8" x2="12" y2="12" />
+                          <line x1="12" y1="8" x2="12" />
                           <line x1="12" y1="16" x2="12.01" y2="16" />
                         </svg>
                         <p className="text-sm font-medium text-red-700">{error}</p>
                       </div>
                     )}
-
-                    {/* Info cards */}
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                       {[
                         {
                           title: "1. Upload",
                           desc: "Drop a PDF or DOCX syllabus.",
                           icon: (
-                            <>
-                              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                              <polyline points="17 8 12 3 7 8" />
-                              <line x1="12" y1="3" x2="12" y2="15" />
-                            </>
-                          ),
-                        },
-                        {
-                          title: "2. Parse",
-                          desc: "We extract dates and events.",
-                          icon: (
-                            <>
-                              <path d="M12 2v4" />
-                              <path d="M12 18v4" />
-                              <path d="m4.93 4.93 2.83 2.83" />
-                              <path d="m16.24 16.24 2.83 2.83" />
-                              <path d="M2 12h4" />
-                              <path d="M18 12h4" />
-                            </>
-                          ),
-                        },
-                        {
-                          title: "3. Export",
-                          desc: "Download an .ics calendar file.",
-                          icon: (
-                            <>
-                              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                              <polyline points="7 10 12 15 17 10" />
-                              <line x1="12" y1="15" x2="12" y2="3" />
-                            </>
-                          ),
-                        },
-                      ].map((step) => (
-                        <div
-                          key={step.title}
-                          className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
-                        >
-                          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-50 text-brand-600">
                             <svg
                               xmlns="http://www.w3.org/2000/svg"
                               viewBox="0 0 24 24"
@@ -851,8 +889,62 @@ export default function App() {
                               strokeLinejoin="round"
                               className="h-5 w-5"
                             >
-                              {step.icon}
+                              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                              <polyline points="17 8 12 3 7 8" />
+                              <line x1="12" y1="3" x2="12" y2="15" />
                             </svg>
+                          ),
+                        },
+                        {
+                          title: "2. Parse",
+                          desc: "We extract dates and events.",
+                          icon: (
+                            <svg
+                              xmlns="http://www.w3.org/2000/svg"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="1.8"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              className="h-5 w-5"
+                            >
+                              <path d="M12 2v4" />
+                              <path d="M12 18v4" />
+                              <path d="m4.93 4.93 2.83 2.83" />
+                              <path d="m16.24 16.24 2.83 2.83" />
+                              <path d="M2 12h4" />
+                              <path d="M18 12h4" />
+                            </svg>
+                          ),
+                        },
+                        {
+                          title: "3. Export",
+                          desc: "Download an .ics calendar file.",
+                          icon: (
+                            <svg
+                              xmlns="http://www.w3.org/2000/svg"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="1.8"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              className="h-5 w-5"
+                            >
+                              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                              <polyline points="7 10 12 15 17 10" />
+                              <line x1="12" y1="15" x2="12" y2="3" />
+                            </svg>
+                          ),
+                        },
+                      ].map((step) => (
+                        <div
+                          key={step.title}
+                          className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
+                        >
+                          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-50 text-brand-600">
+                            {step.icon}
                           </div>
                           <p className="mt-3 text-sm font-semibold text-slate-800">
                             {step.title}
@@ -867,7 +959,6 @@ export default function App() {
                 )}
               </div>
             )}
-
             {activeView === "sandbox" && (
               <div className="mx-auto max-w-4xl">
                 <Sandbox
@@ -878,10 +969,12 @@ export default function App() {
                 />
               </div>
             )}
-
             {activeView === "calendar" && (
               <div className="mx-auto max-w-5xl">
-                <CalendarView events={calendarConfirmed ? events : []} />
+                <CalendarView
+                  events={calendarConfirmed ? events : []}
+                  onExport={handleExport}
+                />
               </div>
             )}
           </div>

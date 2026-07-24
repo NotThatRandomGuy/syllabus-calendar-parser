@@ -1,12 +1,15 @@
-from fastapi import FastAPI, UploadFile, File
+from fastapi import FastAPI, UploadFile, File, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from app.models import SyllabusParseResponse, AcademicEvent
+from app.models import SyllabusParseResponse
+from app.parsers.pdf_parser import PDFParser
+from app.parsers.docx_parser import DocxParser
+import traceback
 
 app = FastAPI(title="SyllabusSync API")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://localhost:5174", "http://localhost:5176"],
+    allow_origins=["*"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -18,8 +21,21 @@ def read_root():
 
 @app.post("/api/v1/parse", response_model=SyllabusParseResponse)
 async def parse_syllabus(file: UploadFile = File(...)):
-    mock_events = [
-        AcademicEvent(id="1", title="Backend Integration Quiz", date="2026-08-01", type="Quiz"),
-        AcademicEvent(id="2", title="Midterm Exam (Live Data)", date="2026-08-15", type="Exam"),
-    ]
-    return SyllabusParseResponse(filename=file.filename, events=mock_events)
+    try:
+        file_bytes = await file.read()
+        filename = file.filename or ""
+        ext = filename.lower().rsplit(".", 1)[-1] if "." in filename else ""
+
+        if ext == "docx":
+            parser = DocxParser(file_bytes, filename)
+        else:
+            parser = PDFParser(file_bytes, filename)
+
+        events = parser.parse_events()
+        return SyllabusParseResponse(filename=file.filename, events=events)
+    except Exception as e:
+        print("\n" + "="*50)
+        print("PARSER ERROR TRACEBACK:")
+        traceback.print_exc()
+        print("="*50 + "\n")
+        raise HTTPException(status_code=500, detail=str(e))
